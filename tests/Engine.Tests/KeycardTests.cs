@@ -108,7 +108,28 @@ namespace ManagedDoomTest
                 Assert.IsFalse(lumps.ContainsKey("YKEYA0") || lumps.ContainsKey("YKEYB0"), "no picture: the game's card stays");
                 Assert.IsFalse(lumps.ContainsKey("RKEYA0") || lumps.ContainsKey("RKEYB0"), "an empty picture: the game's card stays");
                 Assert.IsTrue(warnings.Any(w => w.Contains("symbol_wah.png")), "and an empty one is reported");
-                Assert.IsTrue(KeycardTheme.Build(wad).All(l => !l.Name.EndsWith("KEYA0")), "with no pictures at all no card is changed");
+            }
+        }
+
+        /// <summary>The game's main branch has no Fool, so none of the three pictures: the cards, their icons and the words must all be DOOM's own.</summary>
+        [TestMethod]
+        public void WithNoSymbolPicturesAtAllTheKeycardsAndTheirMessagesStayDooms()
+        {
+            using (var wad = new Wad(WadPath.Doom1Shareware))
+            {
+                Assert.IsTrue(KeycardTheme.Build(wad) == null, "no pictures handed over");
+                Assert.IsTrue(KeycardTheme.Build(wad, new Dictionary<string, Rgba>()) == null, "none of the pictures found");
+                Assert.IsTrue(KeycardTheme.Build(wad, KeycardTheme.SymbolPaths.ToDictionary(p => p, p => new Rgba(8, 8, new byte[8 * 8 * 4]))) == null, "only empty pictures");
+            }
+            // what the mod then does: the game starts without that add-on
+            using (var session = DoomSession.Create(WadPath.Doom1Shareware))
+            {
+                foreach (var text in new[] { DoomInfo.Strings.GOTBLUECARD, DoomInfo.Strings.GOTYELWCARD, DoomInfo.Strings.GOTREDCARD, DoomInfo.Strings.PD_BLUEK, DoomInfo.Strings.PD_YELLOWK, DoomInfo.Strings.PD_REDK, DoomInfo.Strings.PD_BLUEO, DoomInfo.Strings.PD_YELLOWO, DoomInfo.Strings.PD_REDO })
+                {
+                    Assert.IsFalse(text.ToString().Contains("Melody"), $"\"{text}\" does not name a melody");
+                }
+                Assert.AreEqual("Picked up a blue keycard.", DoomInfo.Strings.GOTBLUECARD.ToString());
+                for (var i = 0; i < 100; i++) session.Tick();
             }
         }
 
@@ -137,7 +158,6 @@ namespace ManagedDoomTest
                 symbols.Remove(KeycardTheme.SymbolPaths[1]);
                 var some = KeycardTheme.Build(wad, symbols).ToDictionary(l => l.Name, l => l.Data);
                 Assert.IsTrue(some.ContainsKey("STKEYS0") && !some.ContainsKey("STKEYS1") && some.ContainsKey("STKEYS2"));
-                Assert.IsFalse(KeycardTheme.Build(wad).Any(l => l.Name.StartsWith("STKEYS")), "with no pictures at all no icon is changed");
             }
         }
 

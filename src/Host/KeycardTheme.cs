@@ -42,7 +42,8 @@ internal static class KeycardTheme
 	/// <summary>
 	/// The add-on lumps: for each card, the card in the level (two sprite lumps, between S_START and S_END) and its icon on the status bar (<see cref="IconSize"/> pixels square),
 	/// both made from the game's symbol picture in <paramref name="symbolArt"/> (by the path in <see cref="SymbolPaths"/>; a card without one is left as the game has it), and the
-	/// marker. Null if the game does not have the pictures this needs.
+	/// marker. Null if the DOOM game does not have the pictures this needs, or if there is no symbol to show at all (the game's main branch has no Fool): then nothing is
+	/// changed, the words included, and the keycards are DOOM's own.
 	/// </summary>
 	public static IReadOnlyList<(string Name, byte[] Data)>? Build(Wad wad, IReadOnlyDictionary<string, Rgba>? symbolArt = null, Action<string>? report = null)
 	{
@@ -90,6 +91,11 @@ internal static class KeycardTheme
 				}
 				icons.Add((key.Hud, DoomPatch.Encode(IconSize, IconSize, 0, 0, square)));
 			}
+		}
+
+		if (sprites.Count == 0)
+		{
+			return null; // no melody to be seen, so the messages must not name one either (the marker is what changes them)
 		}
 
 		var lumps = new List<(string, byte[])> { ("S_START", Array.Empty<byte>()) };

@@ -39,7 +39,7 @@ internal static class KeyTheme
 			var lumps = KeycardTheme.Build(wad, symbols, text => ModLog.OnceInfo("keys", text, text));
 			if (lumps == null)
 			{
-				ModLog.OnceInfo("keys", "no-keys", "this game does not have the keycard pictures, so it keeps its own keycards");
+				ModLog.OnceInfo("keys", "no-keys", $"the keycards stay DOOM's own (melody symbols found in the game: {symbols.Count} of {KeycardTheme.SymbolPaths.Count})");
 				return null;
 			}
 			Directory.CreateDirectory(folder);
