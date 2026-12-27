@@ -13,14 +13,16 @@ namespace DoomedSpire.Host;
 /// </summary>
 internal sealed class DoomSession : IDisposable
 {
+	private readonly Config config;
 	private readonly GameContent content;
 	private readonly EngineVideo video;
 	private readonly PlayerInput input;
 	private readonly DoomAudio? audio;
 	private readonly Doom doom;
 
-	private DoomSession(GameContent content, EngineVideo video, PlayerInput input, DoomAudio? audio, Doom doom)
+	private DoomSession(Config config, GameContent content, EngineVideo video, PlayerInput input, DoomAudio? audio, Doom doom)
 	{
+		this.config = config;
 		this.content = content;
 		this.video = video;
 		this.input = input;
@@ -34,15 +36,16 @@ internal sealed class DoomSession : IDisposable
 	/// <summary>True while the engine is playing its screen-change animation (the melt between screens).</summary>
 	public bool Wiping => doom.Wiping;
 
-	/// <summary>
-	/// How far the mouse turns the player: the engine's own scale, 0 to 15 (<c>Config.mouse_sensitivity</c>). The engine's default is 8; the owner found that
-	/// too fast with this mouse handling and brought it down in steps (8, then 5, now 1). It can be changed while playing, in DOOM's own options menu (the
-	/// backtick key, then Options and Mouse Sensitivity); it starts at this value each time a new game starts.
-	/// </summary>
-	internal const int MouseSensitivity = 1;
+	/// <summary>What the player has set in DOOM by now (see <see cref="DoomOptions"/>): the engine keeps it in its configuration.</summary>
+	public DoomOptions Options => new(config.mouse_sensitivity, config.video_gamescreensize, config.video_gammacorrection);
 
-	/// <summary>Starts the game straight into episode 1, map 1 on the WAD at <paramref name="iwadPath"/>, with any add-on WADs on top. Throws if a file is missing or not a usable WAD.</summary>
-	public static DoomSession Create(string iwadPath, AudioOptions? audioOptions = null, IReadOnlyList<string>? extraWads = null)
+	/// <summary>
+	/// Starts the game straight into episode 1, map 1 on the WAD at <paramref name="iwadPath"/>, with any add-on WADs on top. Throws if a file is missing or not a usable WAD.
+	/// </summary>
+	/// <param name="options">What the player had set in DOOM before (null: the defaults).</param>
+	/// <param name="saveFolder">This game's own folder for saves, see <see cref="SaveFolder"/> (null: next to the program, where the engine puts them).</param>
+	/// <param name="report">Told what became of the saves from before that folder was there.</param>
+	public static DoomSession Create(string iwadPath, AudioOptions? audioOptions = null, IReadOnlyList<string>? extraWads = null, DoomOptions? options = null, string? saveFolder = null, Action<string>? report = null)
 	{
 		EngineBaseline.Restore(); // a game that was loaded before may have changed the engine's tables (see EngineBaseline)
 		var arguments = new List<string> { "-iwad", iwadPath, "-warp", "1", "1", "-nosound", "-nomusic", "-nomouse" };
@@ -53,11 +56,24 @@ internal sealed class DoomSession : IDisposable
 			arguments.AddRange(extraWads);
 		}
 		var args = new CommandLineArgs(arguments.ToArray());
-		var config = new Config { mouse_sensitivity = MouseSensitivity };
+		options ??= DoomOptions.Default;
+		var config = new Config { mouse_sensitivity = options.MouseSensitivity, video_gamescreensize = options.ScreenSize, video_gammacorrection = options.Brightness };
 		GameContent? content = null;
 		try
 		{
 			content = new GameContent(args);
+			if (saveFolder != null)
+			{
+				try
+				{
+					SaveFolder.Prepare(saveFolder, ConfigUtilities.GetExeDirectory(), content, report);
+				}
+				catch (Exception e)
+				{
+					report?.Invoke($"the folder for saves could not be made, so saving will not work: {e.GetType().Name}: {e.Message}"); // DOOM can be played without
+				}
+			}
+			ConfigUtilities.SaveDirectory = saveFolder!; // null is allowed: next to the program
 			KeycardTheme.ApplyTexts(content.Wad); // the melody cards' words, if the game was given the melody cards
 			var video = new EngineVideo(config, content);
 			var input = new PlayerInput(config);
@@ -65,7 +81,7 @@ internal sealed class DoomSession : IDisposable
 			ISound sound = audio != null ? audio.Sound : NullSound.GetInstance();
 			IMusic music = audio?.Music != null ? audio.Music : NullMusic.GetInstance();
 			var doom = new Doom(args, config, content, video, sound, music, input);
-			return new DoomSession(content, video, input, audio, doom);
+			return new DoomSession(config, content, video, input, audio, doom);
 		}
 		catch
 		{

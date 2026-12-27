@@ -41,6 +41,14 @@ namespace ManagedDoom
             return Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
         }
 
+        // DoomedSpire change: the saves are kept where this says (null: next to the program, as before).
+        public static string SaveDirectory { get; set; }
+
+        public static string GetSaveDirectory()
+        {
+            return SaveDirectory ?? GetExeDirectory();
+        }
+
         public static string GetConfigPath()
         {
             return Path.Combine(GetExeDirectory(), "managed-doom.cfg");

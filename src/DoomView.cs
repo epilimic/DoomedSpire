@@ -243,18 +243,22 @@ internal sealed class DoomView
 			var keys = KeyTheme.TryBuild(path, dataFolder); // the keycards as the Fool's melody cards (original DOOM 1 games only)
 			if (keys != null) addOns.Add(keys);
 			var audio = new AudioOptions { OpenSoundFont = SoundFontData.Open, Report = ReportAudioProblem };
+			var options = ModLog.Try("game", "reading DOOM's options", () => DoomOptions.Load(OptionsFile), DoomOptions.Default);
+			var saves = SaveFolder.For(Path.Combine(BuiltInWad.DataFolder, "saves"), path);
+			Action<string> reportSaves = text => ModLog.Info("saves", $"{label}: {text}");
 			DoomSession game;
 			try
 			{
-				game = DoomSession.Create(path, audio, addOns.Count == 0 ? null : addOns);
+				game = DoomSession.Create(path, audio, addOns.Count == 0 ? null : addOns, options, saves, reportSaves);
 			}
 			catch (Exception e) when (addOns.Count > 0)
 			{
 				// the character's face or the enemy pictures broke the game: start without them rather than not at all
 				ModLog.Fail("game", "starting with the face and enemy pictures (starting without them instead)", e);
-				game = DoomSession.Create(path, audio, null);
+				game = DoomSession.Create(path, audio, null, options, saves, reportSaves);
 			}
 			session = game;
+			savedOptions = options;
 			rgba = new byte[game.Width * game.Height * 4];
 			image = Image.CreateFromData(game.Width, game.Height, false, Image.Format.Rgba8, rgba);
 			texture = ImageTexture.CreateFromImage(image);
@@ -296,6 +300,21 @@ internal sealed class DoomView
 		var games = WadLibrary.FindGames(folder, text => ModLog.OnceInfo("game", text, text));
 		ModLog.OnceInfo("game", "wads-folder", $"DOOM games saved in {folder} are offered when DOOM opens; found {games.Count} when this was first checked");
 		return games;
+	}
+
+	/// <summary>What the player set in DOOM's options, see DoomOptions.</summary>
+	private static string OptionsFile => Path.Combine(BuiltInWad.DataFolder, "data", "options.txt");
+	/// <summary>The options as they are in the file, so that it is only written when the player changed one.</summary>
+	private DoomOptions? savedOptions;
+
+	/// <summary>Remembers what the player changed in DOOM's options, for the next game.</summary>
+	private void SaveOptions()
+	{
+		var options = session?.Options;
+		if (options != null && options != savedOptions && ModLog.Try("game", "saving DOOM's options", () => options.Save(OptionsFile)))
+		{
+			savedOptions = options;
+		}
 	}
 
 	private static string SavedGamesFolder => Path.Combine(BuiltInWad.DataFolder, "wads");
@@ -583,6 +602,7 @@ internal sealed class DoomView
 		screen.GrabFocus();
 		KeyLock.Active = true;
 		CanCloseWithButton = false;
+		GameMusic.Silence();
 
 		try
 		{
@@ -633,6 +653,8 @@ internal sealed class DoomView
 		finally
 		{
 			audioOutput = null;
+			GameMusic.Restore();
+			SaveOptions();
 			ReleaseMouse();
 			KeyLock.Active = false;
 			CanCloseWithButton = true;
@@ -904,7 +926,7 @@ internal sealed class DoomView
 	}
 
 	/// <summary>Is the backtick key down, by its label or by its place on the keyboard (the key under Esc)?</summary>
-	private static bool ToggleKeyDown() => Input.IsKeyPressed(Key.Quoteleft) || Input.IsPhysicalKeyPressed(Key.Quoteleft);
+	private static bool ToggleKeyDown() => KeyLock.Ask(() => Input.IsKeyPressed(Key.Quoteleft) || Input.IsPhysicalKeyPressed(Key.Quoteleft));
 
 	private void CaptureMouse()
 	{
